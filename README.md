@@ -62,7 +62,7 @@ The Flask app serves both the dashboard and API from one service. The frontend u
 3. Review the service settings from `render.yaml`, then apply the Blueprint.
 4. Wait for the first deploy and its `/api/health` check to succeed. Render then shows the public `onrender.com` URL; open it to use the dashboard.
 
-The Blueprint uses the Free plan for an academic demonstration. Render spins a Free web service down after 15 minutes without incoming traffic; waking it can take about a minute, and local transaction history is lost when the service restarts. No Render account or service is connected to this workspace, so deployment still requires you to apply the Blueprint in Render. **Live application URL: not deployed yet.** Do not publish a URL until Render reports a successful deploy.
+The Blueprint is deployed on Render's Free plan for this academic demonstration. The public dashboard is live at **[https://real-time-fraud-detection-0oiy.onrender.com](https://real-time-fraud-detection-0oiy.onrender.com)**. The API uses the same base URL (for example, [`/api/health`](https://real-time-fraud-detection-0oiy.onrender.com/api/health)). The successful deployment was verified with the dashboard and all documented GET/POST API routes. Render spins a Free web service down after 15 minutes without incoming traffic; waking it can take about a minute, and local transaction history is lost when the service restarts. Commits pushed to `main` trigger automatic deploys through the connected Blueprint.
 
 ### Environment variables
 
