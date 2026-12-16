@@ -51,7 +51,29 @@ py -m pip install -r requirements.txt
 py app.py
 ```
 
-The Review 3 bundle contains the trained artifact and generated metrics, so it can start without the raw dataset. Open <http://127.0.0.1:5000>. A fresh Git clone omits model binaries; to reproduce them, download the CSV to `data\creditcard.csv`, run `py src\train_model.py`, then start `py app.py`. The app does not create a fallback/random model. If the model artifact is missing or unreadable, `/api/health` reports the reason and the dashboard does not invent results. The simulator perturbs empirical feature vectors from the training partition and intentionally oversamples rows the trained detector itself scored as anomalous (20% by default) so the alert flow can be demonstrated. Predictions remain actual model outputs; simulated anomalies are not confirmed fraud. Transaction history is in memory and resets on restart.
+The repository contains the trained artifact and generated metrics, so the app starts without the raw dataset. Open <http://127.0.0.1:5000>. Set `HOST` or `PORT` to override the local development defaults. The simulator perturbs empirical feature vectors from the training partition and intentionally oversamples rows the trained detector itself scored as anomalous (20% by default) so the alert flow can be demonstrated. Predictions remain actual model outputs; simulated anomalies are not confirmed fraud. Transaction history is in memory and resets on restart.
+
+## Deploy on Render
+
+The Flask app serves both the dashboard and API from one service. The frontend uses same-origin relative API paths, so it needs no separate static host or permissive CORS configuration. The repository includes a Render Blueprint in `render.yaml` with Python 3.12.16, the tracked trained model, a health check at `/api/health`, and Gunicorn as the production server.
+
+1. Sign in to Render and choose **New + → Blueprint**.
+2. Connect `Vallabh-2946/Real-Time-Fraud-Detection` and select the `main` branch.
+3. Review the service settings from `render.yaml`, then apply the Blueprint.
+4. Wait for the first deploy and its `/api/health` check to succeed. Render then shows the public `onrender.com` URL; open it to use the dashboard.
+
+The Blueprint uses the Free plan for an academic demonstration. Render spins a Free web service down after 15 minutes without incoming traffic; waking it can take about a minute, and local transaction history is lost when the service restarts. No Render account or service is connected to this workspace, so deployment still requires you to apply the Blueprint in Render. **Live application URL: not deployed yet.** Do not publish a URL until Render reports a successful deploy.
+
+### Environment variables
+
+| Variable | Default / Render value | Purpose |
+|---|---|---|
+| `HOST` | `127.0.0.1` locally; `0.0.0.0` on Render | Interface for the web server to bind |
+| `PORT` | `5000` locally; supplied by Render | HTTP port |
+| `MODEL_PATH` | `models/fraud_detector.joblib` | Repo-relative or absolute path to the trained serving bundle |
+| `PYTHON_VERSION` | `3.12.16` in `render.yaml` | Python runtime used for the compatible serialized model |
+
+Render provides `PORT`; do not set a conflicting custom value. The model bundle is committed in the repository, so no dataset download or secret is needed at deploy time. If you retrain it, keep the pinned scikit-learn dependency compatible with the serialized artifact.
 
 ## API
 
@@ -70,7 +92,7 @@ Prediction output includes transaction ID, `ANOMALY`/`INLIER`, anomaly score, ri
 
 ## Testing and reports
 
-Run `py -m pytest -q`. Tests cover model loading/inference, repeatability, validation, threshold tiers, batch atomic validation, simulator labeling, API routes, and dashboard serving. The Review 3 verification ran 18 tests successfully in 0.86 seconds using Python 3.12.16; see [reports/testing_report.md](reports/testing_report.md) for actual execution status. Training generates:
+Run `py -m pytest -q`. Tests cover model loading/inference, repeatability, validation, threshold tiers, batch atomic validation, simulator labeling, API routes, request limits, and dashboard serving. The deployment update passed 21 tests using Python 3.12.16; see [reports/testing_report.md](reports/testing_report.md) for detailed results. Training generates:
 
 - `reports/model_comparison.csv`
 - `reports/performance_evaluation.md`
@@ -81,4 +103,4 @@ Additional architecture and Review 3 materials are in [reports/system_architectu
 
 ## Limitations and future work
 
-Isolation Forest detects unusual patterns, not confirmed fraud. The static anonymized dataset does not provide customer/device/network context; its threshold is sensitive to validation data. The current in-memory history is not durable or multi-user. Synthetic sampling is illustrative. Future work should add temporal and entity context, conduct time-aware validation, compare supervised methods using identical splits, evaluate drift and operating-cost trade-offs, add durable storage/authentication, and benchmark load before making deployment claims.
+Isolation Forest detects unusual patterns, not confirmed fraud. The static anonymized dataset does not provide customer/device/network context; its threshold is sensitive to validation data. The current in-memory history is not durable or multi-user. The public demonstration has no user authentication, persistent storage, or abuse-rate limiting; do not send real cardholder data. Synthetic sampling is illustrative. Future work should add temporal and entity context, conduct time-aware validation, compare supervised methods using identical splits, evaluate drift and operating-cost trade-offs, add durable storage/authentication, and benchmark load before making deployment claims.

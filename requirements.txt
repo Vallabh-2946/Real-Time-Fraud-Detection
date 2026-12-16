@@ -5,4 +5,5 @@ matplotlib
 seaborn
 joblib==1.6.0
 Flask>=3.0,<4
+gunicorn==23.0.0
 pytest>=8,<9

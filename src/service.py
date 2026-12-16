@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 import json
+import os
 import threading
 import uuid
 
@@ -18,7 +19,10 @@ CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 
 class ModelService:
     def __init__(self, artifact_path: Path | str | None = None):
-        self.artifact_path = Path(artifact_path or ROOT / "models" / "fraud_detector.joblib")
+        configured_path = artifact_path or os.environ.get("MODEL_PATH") or ROOT / "models" / "fraud_detector.joblib"
+        self.artifact_path = Path(configured_path)
+        if not self.artifact_path.is_absolute():
+            self.artifact_path = ROOT / self.artifact_path
         self.bundle = None
         self.history: list[dict] = []
         self.inputs: dict[str, dict] = {}

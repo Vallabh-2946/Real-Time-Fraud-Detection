@@ -30,3 +30,23 @@ def test_invalid_request_and_simulation_endpoint(client):
 def test_metrics_missing_artifact_response(tmp_path):
     client = create_app(ModelService(tmp_path / "missing.joblib")).test_client()
     assert client.get("/api/metrics").status_code == 503
+
+
+def test_unavailable_model_does_not_expose_server_path(tmp_path):
+    client = create_app(ModelService(tmp_path / "private" / "missing.joblib")).test_client()
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert str(tmp_path) not in response.get_data(as_text=True)
+    assert response.json["error"] == "The fraud scoring model is temporarily unavailable."
+
+
+def test_simulation_rejects_non_object_json(client):
+    response = client.post("/api/simulate", json=[1, 2])
+    assert response.status_code == 400
+
+
+def test_oversized_request_gets_json_413(client):
+    response = client.post("/api/predict", data=b"x" * (2 * 1024 * 1024 + 1),
+                           content_type="application/json")
+    assert response.status_code == 413
+    assert response.json["error"] == "Request body exceeds the 2 MiB limit."
