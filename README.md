@@ -70,7 +70,7 @@ Prediction output includes transaction ID, `ANOMALY`/`INLIER`, anomaly score, ri
 
 ## Testing and reports
 
-Run `py -m pytest -q`. Tests cover model loading/inference, repeatability, validation, threshold tiers, batch atomic validation, simulator labeling, API routes, and dashboard serving. The current environment had no Python interpreter, so these tests have not been executed; see [reports/testing_report.md](reports/testing_report.md) for actual execution status. Training generates:
+Run `py -m pytest -q`. Tests cover model loading/inference, repeatability, validation, threshold tiers, batch atomic validation, simulator labeling, API routes, and dashboard serving. The Review 3 verification ran 18 tests successfully in 0.86 seconds using Python 3.12.16; see [reports/testing_report.md](reports/testing_report.md) for actual execution status. Training generates:
 
 - `reports/model_comparison.csv`
 - `reports/performance_evaluation.md`
