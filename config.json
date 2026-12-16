@@ -1,0 +1,15 @@
+{
+  "random_state": 42,
+  "n_estimators": 200,
+  "test_size": 0.2,
+  "validation_size": 0.2,
+  "threshold_metric": "f1",
+  "high_risk_genuine_quantile": 0.99,
+  "high_risk_score_gap": 0.05,
+  "simulation_anomaly_probability": 0.2,
+  "simulation_normal_pool_size": 2048,
+  "simulation_anomaly_pool_size": 256,
+  "simulation_jitter_fraction": 0.01,
+  "max_batch_size": 500,
+  "max_simulation_batch_size": 100
+}

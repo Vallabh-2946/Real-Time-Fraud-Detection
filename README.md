@@ -1,279 +1,84 @@
-# Real-Time Fraud Detection Pipeline
+# Real-Time Fraud Detection Using Machine Learning
 
-An anomaly-detection-based fraud detection project using machine learning to identify potentially fraudulent credit card transactions. This project explores transaction data, performs preprocessing and exploratory data analysis, develops an Isolation Forest model, and evaluates its performance using appropriate metrics for highly imbalanced datasets.
+An academic demonstration of transaction anomaly detection with the existing Isolation Forest experiments, now integrated into a Flask API and browser dashboard. The system flags unusual transactions for review; it does not establish that a transaction is confirmed fraud and is not connected to a bank or payment gateway.
 
-## Project Overview
+## Problem and objectives
 
-Credit card fraud detection is a challenging machine learning problem because fraudulent transactions represent only a very small proportion of all transactions.
-
-This project aims to build a fraud detection pipeline that identifies suspicious transactions while studying the trade-off between detecting fraud and generating false alarms.
-
-**Current stage:** Core Data Science Development and Exploratory Analysis completed.
-
-## Objectives
-
-- Analyze and understand credit card transaction data.
-- Identify class imbalance and duplicate records.
-- Perform data preprocessing and feature scaling.
-- Conduct exploratory data analysis (EDA).
-- Study correlations between transaction features and fraud labels.
-- Develop an anomaly detection model using Isolation Forest.
-- Tune the anomaly detection threshold.
-- Compare baseline and tuned model performance.
+Card transaction fraud is rare, so overall accuracy can hide missed fraud. This project explores the Kaggle Credit Card Fraud Detection dataset, preserves the baseline and validation-threshold-tuned Isolation Forest experiments, evaluates them on a stratified held-out set, and serves the tuned model for transaction scoring.
 
 ## Dataset
 
-**Dataset:** Credit Card Fraud Detection Dataset (Kaggle)
+Use the Kaggle [Credit Card Fraud Detection dataset](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud). Place `creditcard.csv` at `data/creditcard.csv`; it is intentionally excluded from Git. The commonly published dataset has 284,807 records, 30 input columns (Time, Amount, V1–V28), and a Class target, but this checkout does not contain the dataset. The training script checks the actual local file and reports observed counts. See [data/README.md](data/README.md).
 
-| Attribute | Details |
+## Architecture and workflow
+
+```mermaid
+flowchart LR
+  A[Transaction JSON or simulator] --> B[Feature and value validation]
+  B --> C[Saved feature order]
+  C --> D[Training-fitted StandardScaler]
+  D --> E[Trained Isolation Forest]
+  E --> F[Anomaly score]
+  F --> G[Validation-selected threshold]
+  G --> H[Risk tier and alert]
+  H --> I[In-memory history]
+  I --> J[Dashboard API polling]
+  K[Held-out test evaluation] --> L[CSV, reports and charts]
+  L --> M[Metrics API]
+  M --> J
+```
+
+The repository’s EDA scripts and reports are retained. The tuned experiment makes a separate train/validation split and fits its scaler on subtraining rows only; inference loads that exact scaler, feature sequence, model, and threshold from `models/fraud_detector.joblib`. `config.json` controls reproducible training and simulator/API limits. The Isolation Forest anomaly score is `-decision_function`: higher scores are more unusual. It is not a calibrated probability. `NORMAL`, `SUSPICIOUS`, and `HIGH RISK` are threshold severity labels, not confirmed fraud decisions. High risk is a separately documented score tier.
+
+## Technology
+
+Python, pandas, NumPy, scikit-learn, joblib, Matplotlib, Flask, pytest, and a responsive HTML/JavaScript dashboard with Chart.js.
+
+## Current model results
+
+The Review 3 build was trained and evaluated on 284,807 rows with 492 fraud labels. Test results are generated in `reports/model_comparison.csv`: baseline Precision 0.2804, Recall 0.3061, F1 0.2927, PR-AUC 0.1717, ROC-AUC 0.9539; tuned Precision 0.2162, Recall 0.3265, F1 0.2602, PR-AUC 0.1553, ROC-AUC 0.9550. The tuned model detected 32 of 98 test fraud labels (66 missed) and generated 116 false alarms. See `reports/performance_evaluation.md` for confusion counts and figures. These are held-out dataset results, not calibrated probabilities or live banking results.
+
+The repository includes compact trained model bundles (tuned serving model and baseline model), generated metrics, and figures, so the app can start from a fresh clone without the raw dataset. The raw CSV remains excluded. To reproduce the artifacts, install dependencies, place the Kaggle CSV at `data/creditcard.csv`, and run `py src/train_model.py`.
+
+Accuracy alone is inadequate under severe class imbalance: predicting every transaction as genuine can exceed 99.8% accuracy while catching no fraud. Review precision, recall, F1, PR-AUC, ROC-AUC, confusion counts, FPR, and FNR together. PR-AUC emphasizes positive-class retrieval under imbalance.
+
+## Install and run on Windows
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+py -m pip install -r requirements.txt
+py app.py
+```
+
+The Review 3 bundle contains the trained artifact and generated metrics, so it can start without the raw dataset. Open <http://127.0.0.1:5000>. A fresh Git clone omits model binaries; to reproduce them, download the CSV to `data\creditcard.csv`, run `py src\train_model.py`, then start `py app.py`. The app does not create a fallback/random model. If the model artifact is missing or unreadable, `/api/health` reports the reason and the dashboard does not invent results. The simulator perturbs empirical feature vectors from the training partition and intentionally oversamples rows the trained detector itself scored as anomalous (20% by default) so the alert flow can be demonstrated. Predictions remain actual model outputs; simulated anomalies are not confirmed fraud. Transaction history is in memory and resets on restart.
+
+## API
+
+| Method and path | Purpose |
 |---|---|
-| Total transactions | 284,807 |
-| Total features | 30 + Class |
-| Genuine transactions | 284,315 |
-| Fraudulent transactions | 492 |
-| Missing values | 0 |
-| Duplicate rows identified | 1,081 |
+| `GET /api/health` | Model availability and metadata |
+| `GET /api/config` | Feature order and score thresholds |
+| `POST /api/predict` | Score one transaction with all model features |
+| `POST /api/predict/batch` | Score up to 500 transactions: `{"transactions":[{...}]}` |
+| `POST /api/simulate` | Score 1–100 bounded synthetic rows: `{"count":10}` |
+| `GET /api/transactions` | Recent in-memory scoring history |
+| `GET /api/alerts` | Scored rows at or above the suspicious threshold |
+| `GET /api/metrics` | Held-out evaluation metrics from generated CSV |
 
-The dataset contains anonymized transaction features (V1–V28), Time, Amount, and Class.
+Prediction output includes transaction ID, `ANOMALY`/`INLIER`, anomaly score, risk category, UTC timestamp, processing status, simulated marker, and alert flag. Inputs require finite numeric values for every saved feature. Negative Amount is rejected. Batch input validates all rows before adding any to history.
 
-- `Class = 0`: Genuine transaction
-- `Class = 1`: Fraudulent transaction
+## Testing and reports
 
-**Note:** The dataset is highly imbalanced, with fraudulent transactions representing approximately 0.173% of all transactions.
+Run `py -m pytest -q`. Tests cover model loading/inference, repeatability, validation, threshold tiers, batch atomic validation, simulator labeling, API routes, and dashboard serving. The current environment had no Python interpreter, so these tests have not been executed; see [reports/testing_report.md](reports/testing_report.md) for actual execution status. Training generates:
 
-## Technologies Used
+- `reports/model_comparison.csv`
+- `reports/performance_evaluation.md`
+- `reports/result_analysis.md`
+- `reports/figures/` (confusion matrices, PR/ROC, comparison, class, amount, and score plots)
 
-- Python
-- Pandas
-- NumPy
-- Scikit-learn
-- Matplotlib
-- Seaborn
-- Git and GitHub
+Additional architecture and Review 3 materials are in [reports/system_architecture.md](reports/system_architecture.md) and `docs/`.
 
-## Project Workflow
+## Limitations and future work
 
-### 1. Data Exploration
-
-- Inspected dataset dimensions and data types.
-- Analyzed fraud and genuine transaction distribution.
-- Checked missing values.
-- Examined transaction amount statistics.
-- Identified duplicate records.
-
-### 2. Exploratory Data Analysis
-
-Generated visualizations to understand the dataset:
-
-- Class distribution.
-- Transaction amount distribution.
-- Transaction amount comparison by class.
-- Transaction time distribution.
-
-### 3. Correlation Analysis
-
-Performed Pearson correlation analysis to identify features associated with the target variable.
-
-Top features by absolute correlation with the fraud label:
-
-| Feature | Correlation |
-|---|---:|
-| V17 | -0.3265 |
-| V14 | -0.3025 |
-| V12 | -0.2606 |
-| V10 | -0.2169 |
-| V16 | -0.1965 |
-
-A correlation heatmap was generated to visualize relationships between features.
-
-**Note:** Correlation indicates statistical association, not causation.
-
-### 4. Data Preprocessing
-
-- Performed stratified train-test splitting.
-- Used an 80:20 training and testing ratio.
-- Applied StandardScaler for feature scaling.
-- Preserved the original fraud distribution across training and testing sets.
-
-| Dataset | Records |
-|---|---:|
-| Training | 227,845 |
-| Testing | 56,962 |
-
-### 5. Baseline Model – Isolation Forest
-
-Implemented Isolation Forest for anomaly detection.
-
-The model identifies unusual transaction patterns and classifies potential anomalies as fraudulent transactions.
-
-**Configuration:**
-- Estimators: 200
-- Contamination: Training fraud proportion
-- Random state: 42
-
-### 6. Threshold Tuning
-
-A second Isolation Forest model was developed using a validation-based threshold selection approach.
-
-- Used a stratified training-validation split.
-- Generated anomaly scores.
-- Applied Precision-Recall analysis.
-- Selected a threshold based on validation F1-score.
-- Evaluated the selected threshold on the test dataset.
-
-Selected threshold: `0.132135`
-
-## Model Evaluation
-
-The models were evaluated using:
-
-- Precision
-- Recall
-- F1-score
-- Precision-Recall AUC (PR-AUC)
-- Confusion Matrix
-
-### Model Comparison
-
-| Metric | Baseline | Tuned |
-|---|---:|---:|
-| Precision | 0.2804 | 0.2162 |
-| Recall | 0.3061 | 0.3265 |
-| F1-score | 0.2927 | 0.2602 |
-| PR-AUC | 0.1717 | 0.1553 |
-| True Positives | 30 | 32 |
-| False Positives | 77 | 116 |
-| False Negatives | 68 | 66 |
-
-### Key Observations
-
-- The tuned model detected 2 additional fraudulent transactions.
-- It also generated 39 additional false positives.
-- The baseline model achieved better precision, F1-score, and PR-AUC.
-- Threshold selection involves a trade-off between fraud detection and false alarms.
-
-The results demonstrate why model evaluation must consider multiple metrics rather than accuracy alone.
-
-## Repository Structure
-
-```text
-Real-Time-Fraud-Detection/
-│
-├── data/
-│   ├── README.md
-│   ├── raw/
-│   └── processed/
-│
-├── models/
-│
-├── reports/
-│   ├── eda/
-│   │   ├── amount_comparison.png
-│   │   ├── amount_distribution.png
-│   │   ├── class_distribution.png
-│   │   ├── correlation_heatmap.png
-│   │   ├── feature_correlations.csv
-│   │   └── transaction_time.png
-│   │
-│   └── model_comparison.csv
-│
-├── src/
-│   ├── data_analysis.py
-│   ├── duplicate_analysis.py
-│   ├── preprocessing.py
-│   ├── eda_visualization.py
-│   ├── correlation_analysis.py
-│   ├── train_model.py
-│   ├── tune_threshold.py
-│   └── model_comparison.py
-│
-├── .gitignore
-├── README.md
-└── requirements.txt
-```
-
-*Note: Large raw and processed datasets are not included in the public repository.*
-
-## How to Run the Project
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/Vallabh-2946/Real-Time-Fraud-Detection.git
-```
-
-### 2. Navigate to the project directory
-
-```bash
-cd Real-Time-Fraud-Detection
-```
-
-### 3. Create a virtual environment
-
-```bash
-py -m venv venv
-```
-
-### 4. Activate the environment (Windows)
-
-```bash
-venv\Scripts\activate
-```
-
-### 5. Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 6. Dataset Setup
-
-Download the Credit Card Fraud Detection dataset from Kaggle and place it in the expected data directory.
-
-Refer to `data/README.md` for dataset instructions.
-
-### 7. Execute the analysis scripts
-
-Run the scripts in the appropriate workflow order:
-
-```bash
-py src/data_analysis.py
-py src/duplicate_analysis.py
-py src/preprocessing.py
-py src/eda_visualization.py
-py src/correlation_analysis.py
-py src/train_model.py
-py src/tune_threshold.py
-py src/model_comparison.py
-```
-
-## Current Development Status
-
-- [x] Dataset exploration
-- [x] Duplicate analysis
-- [x] Data preprocessing
-- [x] Exploratory data analysis
-- [x] Feature correlation analysis
-- [x] Baseline Isolation Forest model
-- [x] Threshold tuning
-- [x] Model comparison
-- [ ] Real-time transaction simulation
-- [ ] Streamlit dashboard
-- [ ] End-to-end pipeline integration
-
-## Future Enhancements
-
-- Develop a real-time transaction simulation pipeline.
-- Build an interactive Streamlit dashboard.
-- Improve fraud detection using additional machine learning algorithms.
-- Explore advanced anomaly detection techniques.
-- Optimize the balance between precision and recall.
-- Integrate model predictions into an end-to-end fraud monitoring system.
-
-## Contributors
-
-Developed as an academic project.
-
-## Disclaimer
-
-This project is developed for educational and research purposes. The current model is an experimental anomaly detection prototype and is not intended for deployment in production banking systems.
+Isolation Forest detects unusual patterns, not confirmed fraud. The static anonymized dataset does not provide customer/device/network context; its threshold is sensitive to validation data. The current in-memory history is not durable or multi-user. Synthetic sampling is illustrative. Future work should add temporal and entity context, conduct time-aware validation, compare supervised methods using identical splits, evaluate drift and operating-cost trade-offs, add durable storage/authentication, and benchmark load before making deployment claims.
